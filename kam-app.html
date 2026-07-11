@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kam — Find Trusted Hands</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://connect.facebook.net/en_US/sdk.js" async defer></script>
+<script src="auth-social.js"></script>
+<style>
+  :root {
+    --amber: #C8681A;
+    --amber-light: #E8892F;
+    --terra: #A0522D;
+    --terra-dark: #7A3B1E;
+    --cream: #F5ECD7;
+    --cream-dark: #EDD9B5;
+    --charcoal: #2C2417;
+    --charcoal-mid: #4A3D2C;
+    --off-white: #FAF5EC;
+    --shadow: rgba(44,36,23,0.18);
+    --green-badge: #4CAF50;
+    --red: #e74c3c;
+    --star: #F5A623;
+    --card-bg: #FDF7EE;
+    --drawer-bg: #251D12;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: 'DM Sans', sans-serif; background: var(--off-white); color: var(--charcoal); overflow-x: hidden; }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+    opacity: 0.5;
+  }
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: flex; flex-direction: column; }
+  #login-screen {
+    position: relative; overflow: hidden;
+    background: linear-gradient(160deg, #1E1508 0%, #3B2710 40%, #6B3D1E 100%);
+    align-items: center; justify-content: center;
+  }
+  .silhouettes-bg { position: absolute; inset: 0; overflow: hidden; opacity: 0.13; }
+  .silhouettes-bg svg { position: absolute; bottom: 0; }
+  .login-card {
+    position: relative; z-index: 10;
+    background: rgba(253,247,238,0.97);
+    border-radius: 24px;
+    padding: 44px 40px 36px;
+    width: 100%; max-width: 420px;
+    box-shadow: 0 32px 80px rgba(0,0,0,0.4), 0 0 0 1px rgba(200,104,26,0.15);
+    backdrop-filter: blur(6px);
+    animation: cardRise 0.7s cubic-bezier(0.22,1,0.36,1) both;
+  }
+  @keyframes cardRise { from { opacity:0; transform:translateY(40px) } to { opacity:1; transform:translateY(0) } }
+  .brand-logo { text-align: center; margin-bottom: 6px; font-family: 'Playfair Display', serif; font-size: 52px; font-weight: 900; color: var(--amber); letter-spacing: -2px; line-height: 1; }
+  .brand-tagline { text-align: center; font-size: 13px; color: var(--charcoal-mid); letter-spacing: 0.04em; margin-bottom: 28px; font-weight: 400; }
+  .login-divider { text-align: center; font-size: 12px; color: #999; margin: 18px 0 16px; position: relative; }
+  .login-divider::before, .login-divider::after { content: ''; position: absolute; top: 50%; width: 38%; height: 1px; background: var(--cream-dark); }
+  .login-divider::before { left: 0; } .login-divider::after { right: 0; }
+  .social-btn {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; padding: 12px 16px; border-radius: 10px;
+    
+    border: 1.5px solid var(--cream-dark); background: white;
+    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 500;
+    color: var(--charcoal); cursor: pointer; margin-bottom: 10px;
+    transition: all 0.2s; justify-content: center;
+  }
+  .social-btn:hover { border-color: var(--amber); background: var(--cream); transform: translateY(-1px); box-shadow: 0 4px 12px var(--shadow); }
+  .social-btn svg { flex-shrink: 0; }
+  .social-btn.disabled { opacity: 0.55; cursor: not-allowed; }
+  .input-group { margin-bottom: 12px; }
+  .input-group input {
+    width: 100%; padding: 13px 16px; border-radius: 10px;
+    border: 1.5px solid var(--cream-dark); background: white;
+    font-family: 'DM Sans', sans-serif; font-size: 14px; color: var(--charcoal);
+    outline: none; transition: border-color 0.2s;
+  }
+  .input-group input:focus { border-color: var(--amber); }
+  .input-group input::placeholder { color: #bbb; }
+  .login-submit {
+    width: 100%; padding: 14px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--amber) 0%, var(--terra) 100%);
+    border: none; color: white; font-family: 'DM Sans', sans-serif;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+    letter-spacing: 0.03em; margin-top: 4px;
+    transition: all 0.2s; box-shadow: 0 4px 18px rgba(200,104,26,0.35);
+  }
+  .login-submit:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(200,104,26,0.45); }
+  .auth-toggle-line { text-align: center; font-size: 13px; color: var(--charcoal-mid); margin-top: 14px; }
+  .auth-toggle-line a { color: var(--amber); font-weight: 600; cursor: pointer; text-decoration: none; }
+  .auth-error { background: rgba(231,76,60,0.1); border: 1px solid rgba(231,76,60,0.3); color: var(--red); font-size: 12.5px; padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
+  .auth-error.show { display: block; }
+  #dashboard-screen { background: var(--off-white); }
+  .top-bar {
+    background: linear-gradient(135deg, var(--charcoal) 0%, var(--charcoal-mid) 100%);
+    padding: 16px 20px 14px;
+    display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.18);
+  }
+  .top-bar-logo { font-family: 'Playfair Display', serif; font-size: 26px; font-weight: 900; color: var(--amber-light); letter-spacing: -1px; flex-shrink: 0; }
+  .hamburger-btn { background: none; border: none; cursor: pointer; padding: 6px; margin-right: 4px; color: var(--cream); transition: color 0.2s; }
+  .hamburger-btn:hover { color: var(--amber-light); }
+  .search-bar-wrap { flex: 1; position: relative; }
+  .search-bar-wrap input {
+    width: 100%; padding: 10px 16px 10px 40px; border-radius: 22px;
+    border: 1.5px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.08); color: white;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; outline: none;
+    transition: all 0.2s;
+  }
+  .search-bar-wrap input::placeholder { color: rgba(255,255,255,0.45); }
+  .search-bar-wrap input:focus { background: rgba(255,255,255,0.14); border-color: var(--amber); }
+  .search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.45); }
+  .filter-row {
+    display: flex; gap: 8px; padding: 14px 20px 10px;
+    overflow-x: auto; scrollbar-width: none;
+    background: var(--cream);
+    border-bottom: 1px solid var(--cream-dark);
+  }
+  .filter-row::-webkit-scrollbar { display: none; }
+  .filter-tag {
+    flex-shrink: 0; padding: 7px 16px; border-radius: 20px;
+    border: 1.5px solid var(--cream-dark);
+    background: white; font-size: 13px; font-weight: 500;
+    color: var(--charcoal-mid); cursor: pointer;
+    transition: all 0.18s;
+  }
+  .filter-tag:hover, .filter-tag.active { background: var(--amber); border-color: var(--amber); color: white; box-shadow: 0 3px 10px rgba(200,104,26,0.3); }
+  .workers-section { padding: 20px; }
+  .section-heading { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; color: var(--charcoal); margin-bottom: 16px; }
+  .section-heading span { color: var(--amber); }
+  .workers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+  .worker-card {
+    background: var(--card-bg);
+    border-radius: 16px; padding: 18px 14px 14px;
+    box-shadow: 0 2px 12px var(--shadow);
+    cursor: pointer; transition: all 0.22s;
+    border: 1.5px solid rgba(200,104,26,0.08);
+    position: relative; overflow: hidden;
+  }
+  .worker-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(200,104,26,0.06) 0%, transparent 60%); opacity: 0; transition: opacity 0.2s; }
+  .worker-card:hover { transform: translateY(-4px); box-shadow: 0 12px 32px rgba(44,36,23,0.18); }
+  .worker-card:hover::after { opacity: 1; }
+  .worker-avatar { width: 62px; height: 62px; border-radius: 50%; margin: 0 auto 10px; display: block; object-fit: cover; border: 3px solid var(--cream-dark); font-size: 28px; line-height: 62px; text-align: center; background: var(--cream-dark); }
+  .worker-avail-badge { position: absolute; top: 14px; right: 14px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid white; }
+  .worker-avail-badge.avail { background: var(--green-badge); }
+  .worker-avail-badge.busy { background: #FF9800; }
+  .worker-avail-badge.off { background: #ccc; }
+  .worker-name { font-weight: 600; font-size: 14px; text-align: center; color: var(--charcoal); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .worker-category { font-size: 11px; text-align: center; color: var(--amber); font-weight: 600; letter-spacing: 0.04em; margin-bottom: 8px; text-transform: uppercase; }
+  .worker-stars { display: flex; justify-content: center; gap: 2px; margin-bottom: 6px; }
+  .star { font-size: 13px; }
+  .star.filled { color: var(--star); }
+  .star.empty { color: #ddd; }
+  .worker-meta { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .meta-chip { font-size: 10px; padding: 3px 8px; border-radius: 10px; background: var(--cream); color: var(--charcoal-mid); font-weight: 500; }
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+    background: var(--charcoal);
+    display: flex; align-items: center; padding: 12px 20px 16px;
+    gap: 12px;
+    box-shadow: 0 -4px 24px rgba(0,0,0,0.22);
+  }
+  .role-toggle-wrap { display: flex; align-items: center; gap: 8px; flex: 1; }
+  .role-label { font-size: 12px; color: rgba(255,255,255,0.5); font-weight: 500; white-space: nowrap; }
+  .role-label.active { color: var(--amber-light); }
+  .toggle-track { width: 48px; height: 26px; border-radius: 13px; background: var(--charcoal-mid); position: relative; cursor: pointer; transition: background 0.3s; flex-shrink: 0; border: 1.5px solid rgba(255,255,255,0.1); }
+  .toggle-track.worker-mode { background: var(--amber); }
+  .toggle-knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: white; transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+  .toggle-track.worker-mode .toggle-knob { transform: translateX(22px); }
+  .bottom-nav-actions { display: flex; gap: 8px; }
+  .bottom-btn { padding: 9px 16px; border-radius: 20px; border: none; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; letter-spacing: 0.02em; }
+  .btn-post { background: var(--amber); color: white; }
+  .btn-post:hover { background: var(--amber-light); }
+  .worker-mode-bar { display: none; background: linear-gradient(135deg, var(--terra-dark), var(--amber)); padding: 12px 20px; align-items: center; gap: 16px; }
+  .worker-mode-bar.visible { display: flex; }
+  .wm-stat { text-align: center; }
+  .wm-stat-val { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 700; color: white; }
+  .wm-stat-label { font-size: 10px; color: rgba(255,255,255,0.7); text-transform: uppercase; letter-spacing: 0.05em; }
+  .avail-toggle-btn { margin-left: auto; padding: 8px 16px; border-radius: 20px; border: 2px solid rgba(255,255,255,0.5); background: transparent; color: white; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+  .avail-toggle-btn.on { background: rgba(76,175,80,0.3); border-color: #4CAF50; }
+  .avail-toggle-btn:hover { background: rgba(255,255,255,0.15); }
+  .drawer-overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0); pointer-events: none; transition: background 0.3s; }
+  .drawer-overlay.open { background: rgba(0,0,0,0.55); pointer-events: all; }
+  .drawer { position: fixed; top: 0; left: -320px; bottom: 0; width: 300px; z-index: 201; background: var(--drawer-bg); transition: left 0.32s cubic-bezier(0.22,1,0.36,1); display: flex; flex-direction: column; overflow-y: auto; box-shadow: 8px 0 40px rgba(0,0,0,0.5); }
+  .drawer.open { left: 0; }
+  .drawer-header { padding: 40px 24px 24px; background: linear-gradient(160deg, #3B2710, #1E1508); border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .drawer-avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--amber); margin-bottom: 12px; display: flex; align-items: center; justify-content: center; font-size: 28px; border: 3px solid rgba(255,255,255,0.15); }
+  .drawer-name { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--cream); font-weight: 700; }
+  .drawer-email { font-size: 12px; color: rgba(255,255,255,0.45); margin-top: 3px; }
+  .drawer-nav { padding: 16px 0; flex: 1; }
+  .drawer-item { display: flex; align-items: center; gap: 16px; padding: 14px 24px; color: rgba(255,255,255,0.75); cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.18s; text-decoration: none; }
+  .drawer-item:hover { background: rgba(255,255,255,0.06); color: var(--amber-light); }
+  .drawer-item-icon { font-size: 20px; flex-shrink: 0; width: 24px; text-align: center; }
+  .drawer-divider { height: 1px; background: rgba(255,255,255,0.06); margin: 8px 24px; }
+  .drawer-logout { margin: 16px 24px 32px; padding: 12px; border-radius: 10px; background: rgba(231,76,60,0.15); border: 1px solid rgba(231,76,60,0.3); color: #e74c3c; text-align: center; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s; }
+  .drawer-logout:hover { background: rgba(231,76,60,0.25); }
+  .modal-overlay { position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--card-bg); border-radius: 24px; width: 100%; max-width: 460px; max-height: 88vh; overflow-y: auto; box-shadow: 0 32px 80px rgba(0,0,0,0.4); animation: modalIn 0.3s cubic-bezier(0.22,1,0.36,1); }
+  @keyframes modalIn { from { opacity:0; transform: scale(0.92) translateY(20px); } to { opacity:1; transform: scale(1) translateY(0); } }
+  .modal-header { background: linear-gradient(135deg, var(--charcoal) 0%, var(--charcoal-mid) 100%); padding: 28px 24px 20px; border-radius: 24px 24px 0 0; position: relative; }
+  .modal-close { position: absolute; top: 16px; right: 16px; background: rgba(255,255,255,0.1); border: none; color: white; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; transition: background 0.2s; }
+  .modal-close:hover { background: rgba(255,255,255,0.2); }
+  .modal-avatar { width: 80px; height: 80px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); font-size: 36px; line-height: 80px; text-align: center; background: var(--cream-dark); margin-bottom: 12px; }
+  .modal-name { font-family: 'Playfair Display', serif; font-size: 24px; color: white; font-weight: 700; }
+  .modal-cat { color: var(--amber-light); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; margin-top: 2px; }
+  .modal-body { padding: 24px; }
+  .modal-section { margin-bottom: 20px; }
+  .modal-section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--amber); font-weight: 700; margin-bottom: 8px; }
+  .modal-bio { font-size: 14px; color: var(--charcoal-mid); line-height: 1.6; }
+  .skills-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .skill-tag { padding: 5px 14px; border-radius: 16px; background: var(--cream); color: var(--charcoal-mid); font-size: 12px; font-weight: 500; border: 1px solid var(--cream-dark); }
+  .review-item { padding: 12px; background: var(--cream); border-radius: 12px; margin-bottom: 8px; }
+  .review-author { font-weight: 600; font-size: 13px; color: var(--charcoal); }
+  .review-text { font-size: 13px; color: var(--charcoal-mid); margin-top: 4px; line-height: 1.5; }
+  .hire-btn { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, var(--amber) 0%, var(--terra) 100%); border: none; color: white; font-family: 'DM Sans', sans-serif; font-size: 16px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(200,104,26,0.4); transition: all 0.2s; letter-spacing: 0.02em; }
+  .hire-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(200,104,26,0.5); }
+  .modal-stats { display: flex; gap: 12px; margin: 16px 0; }
+  .modal-stat-box { flex: 1; background: var(--cream); border-radius: 12px; padding: 12px; text-align: center; border: 1px solid var(--cream-dark); }
+  .modal-stat-val { font-family: 'Playfair Display', serif; font-size: 22px; color: var(--amber); font-weight: 700; }
+  .modal-stat-label { font-size: 11px; color: var(--charcoal-mid); margin-top: 2px; }
+  .content-spacer { height: 100px; }
+  @media (max-width: 480px) {
+    .workers-grid { grid-template-columns: repeat(2, 1fr); }
+    .login-card { padding: 36px 24px 28px; margin: 16px; }
+    .brand-logo { font-size: 44px; }
+  }
+  .notif-badge { background: var(--amber); color: white; border-radius: 10px; font-size: 10px; font-weight: 700; padding: 2px 6px; margin-left: auto; }
+  .worker-card.hidden { display: none; }
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--charcoal); color: white; padding: 12px 24px;
+    border-radius: 24px; font-size: 14px; z-index: 500;
+    opacity: 0; transition: all 0.3s; white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #worker-jobs-section { display: none; padding: 20px; }
+  #worker-jobs-section.visible { display: block; }
+  .job-request-card { background: var(--card-bg); border-radius: 14px; padding: 16px; border: 1.5px solid var(--cream-dark); margin-bottom: 12px; display: flex; align-items: center; gap: 14px; }
+  .job-req-emoji { font-size: 32px; }
+  .job-req-title { font-weight: 600; font-size: 14px; color: var(--charcoal); }
+  .job-req-sub { font-size: 12px; color: var(--charcoal-mid); margin-top: 2px; }
+  .job-req-actions { margin-left: auto; display: flex; gap: 8px; }
+  .job-btn { padding: 7px 14px; border-radius: 20px; border: none; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .job-btn-accept { background: var(--green-badge); color: white; }
+  .job-btn-decline { background: var(--cream-dark); color: var(--charcoal-mid); }
+  .earnings-bar { background: linear-gradient(135deg, #1E1508, #3B2710); border-radius: 16px; padding: 20px; margin: 0 20px 20px; display: none; }
+  .earnings-bar.visible { display: flex; gap: 20px; align-items: center; }
+  .earn-val { font-family: 'Playfair Display', serif; font-size: 32px; color: var(--amber-light); font-weight: 700; }
+  .earn-label { font-size: 11px; color: rgba(255,255,255,0.5); text-transform: uppercase; letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+
+<!-- ===================== LOGIN SCREEN ===================== -->
+<div id="login-screen" class="screen active">
+  <div class="silhouettes-bg">
+    <svg width="100%" height="400" viewBox="0 0 1400 400" preserveAspectRatio="xMidYMax meet" fill="white">
+      <g transform="translate(80,20)">
+        <circle cx="30" cy="30" r="22"/>
+        <rect x="8" y="55" width="44" height="70" rx="6"/>
+        <rect x="12" y="125" width="16" height="80" rx="5"/>
+        <rect x="32" y="125" width="16" height="80" rx="5"/>
+        <rect x="0" y="55" width="16" height="55" rx="5"/>
+        <rect x="44" y="55" width="16" height="55" rx="5"/>
+        <rect x="-10" y="18" width="80" height="10" rx="4"/>
+        <rect x="55" y="90" width="60" height="8" rx="3"/>
+      </g>
+      <g transform="translate(220,40)">
+        <circle cx="28" cy="28" r="20"/>
+        <rect x="8" y="50" width="40" height="65" rx="5"/>
+        <rect x="10" y="115" width="14" height="75" rx="4"/>
+        <rect x="28" y="115" width="14" height="75" rx="4"/>
+        <rect x="44" y="60" width="10" height="100" rx="4"/>
+        <ellipse cx="49" cy="165" rx="20" ry="8"/>
+      </g>
+      <g transform="translate(380,30)">
+        <ellipse cx="28" cy="12" rx="22" ry="12"/>
+        <circle cx="28" cy="38" r="22"/>
+        <rect x="8" y="62" width="40" height="65" rx="5"/>
+        <rect x="10" y="127" width="14" height="75" rx="4"/>
+        <rect x="26" y="127" width="14" height="75" rx="4"/>
+        <rect x="0" y="72" width="12" height="45" rx="4"/>
+        <rect x="36" y="62" width="12" height="45" rx="4"/>
+        <circle cx="48" cy="82" r="16"/>
+      </g>
+      <g transform="translate(550,25)">
+        <circle cx="28" cy="28" r="20"/>
+        <rect x="10" y="52" width="36" height="65" rx="5"/>
+        <rect x="12" y="117" width="14" height="80" rx="4"/>
+        <rect x="30" y="117" width="14" height="80" rx="4"/>
+        <rect x="42" y="68" width="10" height="70" rx="4"/>
+        <polygon points="42,55 55,75 29,75"/>
+      </g>
+      <g transform="translate(720,35)">
+        <circle cx="28" cy="26" r="20"/>
+        <rect x="8" y="50" width="40" height="65" rx="5"/>
+        <rect x="10" y="115" width="14" height="75" rx="4"/>
+        <rect x="28" y="115" width="14" height="75" rx="4"/>
+        <rect x="-10" y="65" width="20" height="8" rx="3"/>
+        <circle cx="-10" cy="69" r="10"/>
+        <rect x="-14" y="60" width="8" height="18" rx="2"/>
+      </g>
+      <g transform="translate(880,20)">
+        <circle cx="28" cy="28" r="20"/>
+        <rect x="8" y="52" width="40" height="65" rx="5"/>
+        <rect x="10" y="117" width="14" height="75" rx="4"/>
+        <rect x="28" y="117" width="14" height="75" rx="4"/>
+        <rect x="44" y="55" width="10" height="90" rx="4"/>
+        <circle cx="49" cy="52" r="22"/>
+        <circle cx="34" cy="40" r="14"/>
+        <circle cx="62" cy="44" r="14"/>
+      </g>
+      <g transform="translate(1050,40)">
+        <circle cx="28" cy="26" r="20"/>
+        <rect x="8" y="50" width="40" height="65" rx="5"/>
+        <rect x="10" y="115" width="14" height="75" rx="4"/>
+        <rect x="28" y="115" width="14" height="75" rx="4"/>
+        <rect x="-20" y="68" width="25" height="15" rx="3"/>
+        <rect x="-20" y="83" width="25" height="15" rx="3"/>
+        <rect x="-5" y="65" width="15" height="35" rx="3"/>
+      </g>
+      <g transform="translate(1220,45)">
+        <circle cx="28" cy="26" r="20"/>
+        <rect x="8" y="50" width="40" height="65" rx="5"/>
+        <rect x="10" y="115" width="14" height="75" rx="4"/>
+        <rect x="28" y="115" width="14" height="75" rx="4"/>
+        <rect x="42" y="65" width="12" height="12" rx="6"/>
+        <rect x="36" y="62" width="24" height="8" rx="3"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="login-card">
+    <div class="brand-logo">Kam</div>
+    <div class="brand-tagline">Find trusted hands, near you.</div>
+
+    <div class="auth-error" id="auth-error"></div>
+
+    <div class="social-btn" id="btn-facebook">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#1877F2" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+      Continue with Facebook
+    </div>
+    <div class="social-btn" id="btn-google">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+      Continue with Google
+    </div>
+    <div class="social-btn disabled" title="Coming soon">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#000" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+      Continue with Apple
+    </div>
+    <div class="social-btn disabled" title="Coming soon">
+      <span style="font-size:18px;">📱</span>
+      Continue with Phone Number
+    </div>
+
+    <div class="login-divider" id="auth-divider">or sign in with email</div>
+
+    <div class="input-group">
+      <input type="text" placeholder="Full name" id="signup-name" style="display:none;">
+    </div>
+    <div class="input-group">
+      <input type="email" placeholder="Email address" id="login-email">
+    </div>
+    <div class="input-group">
+      <input type="password" placeholder="Password" id="login-pass">
+    </div>
+    <button class="login-submit" id="auth-submit-btn" onclick="submitAuthForm()">Sign In to Kam</button>
+    <div class="auth-toggle-line" id="auth-toggle-line">
+      Don't have an account? <a onclick="toggleAuthMode()">Sign up</a>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== DASHBOARD SCREEN ===================== -->
+<div id="dashboard-screen" class="screen">
+
+  <div class="top-bar">
+    <button class="hamburger-btn" onclick="openDrawer()">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <div class="top-bar-logo">Kam</div>
+    <div class="search-bar-wrap">
+      <span class="search-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </span>
+      <input type="text" placeholder="Search workers by name, skill, or location…" id="search-input" oninput="filterWorkers()">
+    </div>
+  </div>
+
+  <div class="filter-row" id="filter-row">
+    <div class="filter-tag active" onclick="filterByTag(this,'All')">All</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Plumber')">🔧 Plumber</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Cleaner')">🧹 Cleaner</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Cook')">👨‍🍳 Cook</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Driver')">🚗 Driver</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Mason')">🧱 Mason</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Electrician')">⚡ Electrician</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Gardener')">🌿 Gardener</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Painter')">🎨 Painter</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Nanny')">👶 Nanny</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Carpenter')">🪵 Carpenter</div>
+    <div class="filter-tag" onclick="filterByTag(this,'Security')">🛡️ Security</div>
+  </div>
+
+  <div class="earnings-bar" id="earnings-bar">
+    <div>
+      <div class="earn-val">Rs 12,400</div>
+      <div class="earn-label">This Month</div>
+    </div>
+    <div style="width:1px;background:rgba(255,255,255,0.15);height:40px;"></div>
+    <div>
+      <div class="earn-val" style="font-size:22px;">8</div>
+      <div class="earn-label">Jobs Done</div>
+    </div>
+    <button class="avail-toggle-btn on" id="avail-btn" onclick="toggleAvail()">🟢 Available</button>
+  </div>
+
+  <div id="worker-jobs-section">
+    <div class="section-heading">📋 Incoming <span>Requests</span></div>
+    <div class="job-request-card">
+      <div class="job-req-emoji">🔧</div>
+      <div>
+        <div class="job-req-title">Pipe leak fix – Thamel</div>
+        <div class="job-req-sub">Ramesh Shrestha · Today 2:00 PM · Rs 800</div>
+      </div>
+      <div class="job-req-actions">
+        <button class="job-btn job-btn-accept" onclick="toast('Job accepted!')">Accept</button>
+        <button class="job-btn job-btn-decline" onclick="toast('Job declined')">Decline</button>
+      </div>
+    </div>
+    <div class="job-request-card">
+      <div class="job-req-emoji">🔧</div>
+      <div>
+        <div class="job-req-title">Water tank cleaning – Lalitpur</div>
+        <div class="job-req-sub">Sita Karki · Tomorrow 10:00 AM · Rs 1,200</div>
+      </div>
+      <div class="job-req-actions">
+        <button class="job-btn job-btn-accept" onclick="toast('Job accepted!')">Accept</button>
+        <button class="job-btn job-btn-decline" onclick="toast('Job declined')">Decline</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="workers-section" id="user-section">
+    <div class="section-heading">Top Rated <span>Workers Near You</span></div>
+    <div class="workers-grid" id="workers-grid"></div>
+  </div>
+
+  <div class="content-spacer"></div>
+
+  <div class="bottom-nav">
+    <div class="role-toggle-wrap">
+      <span class="role-label active" id="user-label">👤 User</span>
+      <div class="toggle-track" id="role-toggle" onclick="toggleRole()">
+        <div class="toggle-knob"></div>
+      </div>
+      <span class="role-label" id="worker-label">🔨 Worker</span>
+    </div>
+    <div class="bottom-nav-actions" id="nav-actions">
+      <button class="bottom-btn btn-post" onclick="openPostJobModal()">+ Post a Job</button>
+    </div>
+  </div>
+</div>
+
+<div class="drawer-overlay" id="drawer-overlay" onclick="closeDrawer()"></div>
+
+<div class="drawer" id="side-drawer">
+  <div class="drawer-header">
+    <div class="drawer-avatar">👤</div>
+    <div class="drawer-name" id="drawer-name">Arun Tamang</div>
+    <div class="drawer-email" id="drawer-email">arun.tamang@gmail.com</div>
+  </div>
+  <div class="drawer-nav">
+    <div class="drawer-item" onclick="toast('My Profile');closeDrawer()"><span class="drawer-item-icon">👤</span> My Profile</div>
+    <div class="drawer-item" onclick="toast('Settings');closeDrawer()"><span class="drawer-item-icon">⚙️</span> Settings</div>
+    <div class="drawer-item" onclick="toast('Notifications');closeDrawer()">
+      <span class="drawer-item-icon">🔔</span> Notifications
+      <span class="notif-badge">3</span>
+    </div>
+    <div class="drawer-divider"></div>
+    <div class="drawer-item" onclick="toast('My Jobs & Bookings');closeDrawer()"><span class="drawer-item-icon">📋</span> My Jobs / Bookings</div>
+    <div class="drawer-item" onclick="toast('Payment & Wallet');closeDrawer()"><span class="drawer-item-icon">💳</span> Payment & Wallet</div>
+    <div class="drawer-item" onclick="toast('My Reviews');closeDrawer()"><span class="drawer-item-icon">⭐</span> My Reviews</div>
+    <div class="drawer-divider"></div>
+    <div class="drawer-item" onclick="toast('Help & Support');closeDrawer()"><span class="drawer-item-icon">❓</span> Help & Support</div>
+    <div class="drawer-item" onclick="toast('Terms & Privacy');closeDrawer()"><span class="drawer-item-icon">📄</span> Terms & Privacy</div>
+  </div>
+  <div class="drawer-logout" onclick="doLogout()">🔴 Log Out</div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <div class="modal-header">
+      <button class="modal-close" onclick="closeModalDirect()">✕</button>
+      <div class="modal-avatar" id="modal-avatar"></div>
+      <div class="modal-name" id="modal-name"></div>
+      <div class="modal-cat" id="modal-cat"></div>
+    </div>
+    <div class="modal-body">
+      <div class="modal-stats">
+        <div class="modal-stat-box"><div class="modal-stat-val" id="modal-rating"></div><div class="modal-stat-label">Rating</div></div>
+        <div class="modal-stat-box"><div class="modal-stat-val" id="modal-jobs"></div><div class="modal-stat-label">Jobs Done</div></div>
+        <div class="modal-stat-box"><div class="modal-stat-val" id="modal-houses"></div><div class="modal-stat-label">Houses</div></div>
+      </div>
+      <div class="modal-section">
+        <div class="modal-section-title">About</div>
+        <div class="modal-bio" id="modal-bio"></div>
+      </div>
+      <div class="modal-section">
+        <div class="modal-section-title">Skills</div>
+        <div class="skills-list" id="modal-skills"></div>
+      </div>
+      <div class="modal-section">
+        <div class="modal-section-title">Recent Reviews</div>
+        <div id="modal-reviews"></div>
+      </div>
+      <button class="hire-btn" onclick="toast('Booking sent! Worker will confirm shortly.'); closeModalDirect()">📞 Contact & Hire</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== POST A JOB MODAL ===================== -->
+<div class="modal-overlay" id="post-job-overlay" onclick="closePostJobModal(event)">
+  <div class="modal" id="post-job-modal">
+    <div class="modal-header">
+      <button class="modal-close" onclick="closePostJobDirect()">✕</button>
+      <div class="modal-name" style="font-size:22px;">📋 Post a Job</div>
+    </div>
+    <div class="modal-body">
+      <div class="auth-error" id="post-job-error"></div>
+      <div class="input-group">
+        <input type="text" placeholder="Job title (e.g. Pipe leak fix)" id="job-title">
+      </div>
+      <div class="input-group">
+        <select id="job-category" style="width:100%; padding:13px 16px; border-radius:10px; border:1.5px solid var(--cream-dark); font-family:'DM Sans',sans-serif; font-size:14px; color:var(--charcoal); background:white;">
+          <option value="">Select category…</option>
+          <option value="Plumber">🔧 Plumber</option>
+          <option value="Cleaner">🧹 Cleaner</option>
+          <option value="Cook">👨‍🍳 Cook</option>
+          <option value="Driver">🚗 Driver</option>
+          <option value="Mason">🧱 Mason</option>
+          <option value="Electrician">⚡ Electrician</option>
+          <option value="Gardener">🌿 Gardener</option>
+          <option value="Painter">🎨 Painter</option>
+          <option value="Nanny">👶 Nanny</option>
+          <option value="Carpenter">🪵 Carpenter</option>
+          <option value="Security">🛡️ Security</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <input type="text" placeholder="Location (e.g. Thamel, Kathmandu)" id="job-location">
+      </div>
+      <div class="input-group">
+        <input type="number" placeholder="Budget (Rs)" id="job-budget">
+      </div>
+      <div class="input-group">
+        <textarea placeholder="Description (optional)" id="job-description" rows="3" style="width:100%; padding:13px 16px; border-radius:10px; border:1.5px solid var(--cream-dark); font-family:'DM Sans',sans-serif; font-size:14px; color:var(--charcoal); resize:vertical;"></textarea>
+      </div>
+      <button class="hire-btn" id="post-job-submit-btn" onclick="submitJobPost()">Post Job</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const categories = ['Plumber','Cleaner','Cook','Driver','Mason','Electrician','Gardener','Painter','Nanny','Carpenter','Security','Driver'];
+const firstNames = ['Ram','Sita','Hari','Maya','Bikram','Sunita','Rajan','Anita','Deepak','Laxmi','Suresh','Kamala','Binod','Gita','Prakash','Mina','Narayan','Puja','Santosh','Sarita','Kiran','Bishnu','Anil','Rekha','Ganesh','Nirmala','Manoj','Sabita','Dinesh','Kavita','Umesh','Bimala','Rajesh','Sumitra','Pradeep','Sangita','Naresh','Mandira','Rohit','Shanti','Mohan','Durga','Bishal','Samjhana','Yam','Indira','Kedar','Bhawana','Tek','Champa'];
+const lastNames = ['Sharma','Thapa','Karki','Tamang','Shrestha','Gurung','Rai','Limbu','Magar','Basnet','Bhandari','Adhikari','Poudel','Khadka','Subedi','Joshi','Koirala','Aryal','Regmi','Ghimire','Pandey','Dhakal','Tiwari','Upreti','Bhattarai','Chhetri','Parajuli','Budhathoki','Lama','Bohara','Bista','Dahal','Giri','Neupane','Niroula','Pathak','Pokharel','Rana','Shah','Shrestha'];
+const avatarEmojis = ['👷','🧹','👨‍🍳','🚗','🧱','⚡','🌿','🎨','👶','🪵','🛡️','🔧','🪠','🔨','🪚'];
+const bioTemplates = [
+  'Experienced professional with {y}+ years of hands-on work. Known for punctuality and high-quality results. Served over {h} households in the Kathmandu Valley.',
+  'Dedicated and hardworking {cat} with {y} years of experience. Client satisfaction is my top priority. Available on weekdays and weekends.',
+  'Reliable {cat} with a strong work ethic. Completed over {j} jobs across Kathmandu, Lalitpur, and Bhaktapur. Certified and background-checked.',
+];
+const reviewTemplates = [
+  {a:'Ramesh K.', t:'Very professional and punctual. Will hire again!'},
+  {a:'Sita M.', t:'Did an excellent job. Clean work, no mess left behind.'},
+  {a:'Hari P.', t:'Highly recommend! Fixed everything quickly.'},
+  {a:'Anita B.', t:'Great attitude and skilled. Reasonable rates too.'},
+  {a:'Bikram T.', t:'Arrived on time and the quality was outstanding.'},
+];
+const skillSets = {
+  Plumber: ['Pipe Repair','Leak Detection','Drain Cleaning','Water Heater','Valve Replacement'],
+  Cleaner: ['Deep Cleaning','Carpet Cleaning','Window Cleaning','Disinfection','Kitchen Scrub'],
+  Cook: ['Nepali Cuisine','Indian Dishes','Chinese Food','Continental','Baking'],
+  Driver: ['City Driving','Long Route','Airport Pickup','School Run','Cargo'],
+  Mason: ['Brickwork','Plastering','Tiling','Foundation','Repointing'],
+  Electrician: ['Wiring','Panel Upgrade','Lighting Install','CCTV Setup','Solar Panel'],
+  Gardener: ['Lawn Mowing','Pruning','Planting','Irrigation','Composting'],
+  Painter: ['Interior','Exterior','Texture Painting','Waterproofing','Polish'],
+  Nanny: ['Infant Care','School Help','Cooking for Kids','First Aid','Night Care'],
+  Carpenter: ['Furniture Making','Door Fitting','Cabinet Install','Repair','Custom Wood'],
+  Security: ['24hr Guard','CCTV Monitor','Access Control','Patrol','Event Security'],
+};
+
+function genWorkers() {
+  const workers = [];
+  const used = new Set();
+  for (let i = 0; i < 96; i++) {
+    let fn, ln, name;
+    do { fn = firstNames[Math.floor(Math.random()*firstNames.length)]; ln = lastNames[Math.floor(Math.random()*lastNames.length)]; name = fn+' '+ln; } while (used.has(name));
+    used.add(name);
+    const cat = categories[Math.floor(Math.random()*categories.length)];
+    const rating = +(4 + Math.random()).toFixed(1);
+    const jobs = Math.floor(50 + Math.random()*400);
+    const houses = Math.floor(20 + Math.random()*150);
+    const avail = ['avail','avail','avail','busy','off'][Math.floor(Math.random()*5)];
+    const yr = Math.floor(2+Math.random()*13);
+    const bioTpl = bioTemplates[Math.floor(Math.random()*bioTemplates.length)];
+    const bio = bioTpl.replace('{y}',yr).replace('{cat}',cat).replace('{h}',houses).replace('{j}',jobs);
+    const skills = (skillSets[cat]||skillSets.Plumber).slice(0,3+Math.floor(Math.random()*3));
+    const reviews = [reviewTemplates[Math.floor(Math.random()*reviewTemplates.length)], reviewTemplates[Math.floor(Math.random()*reviewTemplates.length)]];
+    const emoji = avatarEmojis[categories.indexOf(cat)%avatarEmojis.length];
+    workers.push({name,cat,rating,jobs,houses,avail,bio,skills,reviews,emoji,yr});
+  }
+  workers.sort((a,b) => b.rating - a.rating);
+  return workers;
+}
+
+const WORKERS = genWorkers();
+let currentFilter = 'All';
+
+function starsHTML(r) {
+  let h = '';
+  for (let i=1;i<=5;i++) h += `<span class="star ${i<=Math.round(r)?'filled':'empty'}">★</span>`;
+  return h;
+}
+function availLabel(a) {
+  return {avail:'Available',busy:'Busy',off:'Offline'}[a];
+}
+
+function renderWorkers(list) {
+  const grid = document.getElementById('workers-grid');
+  grid.innerHTML = list.map((w,i) => `
+    <div class="worker-card" onclick="openModal(${WORKERS.indexOf(w)})">
+      <div class="worker-avail-badge ${w.avail}" title="${availLabel(w.avail)}"></div>
+      <div class="worker-avatar">${w.emoji}</div>
+      <div class="worker-name">${w.name}</div>
+      <div class="worker-category">${w.cat}</div>
+      <div class="worker-stars">${starsHTML(w.rating)}</div>
+      <div class="worker-meta">
+        <span class="meta-chip">⭐ ${w.rating}</span>
+        <span class="meta-chip">💼 ${w.jobs}</span>
+        <span class="meta-chip">🏠 ${w.houses}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterWorkers() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  let list = WORKERS.filter(w => {
+    const matchCat = currentFilter === 'All' || w.cat === currentFilter;
+    const matchQ = !q || w.name.toLowerCase().includes(q) || w.cat.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+  renderWorkers(list);
+}
+
+function filterByTag(el, tag) {
+  document.querySelectorAll('.filter-tag').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  currentFilter = tag;
+  filterWorkers();
+}
+
+function openModal(idx) {
+  const w = WORKERS[idx];
+  document.getElementById('modal-avatar').textContent = w.emoji;
+  document.getElementById('modal-name').textContent = w.name;
+  document.getElementById('modal-cat').textContent = w.cat;
+  document.getElementById('modal-rating').textContent = w.rating + ' ⭐';
+  document.getElementById('modal-jobs').textContent = w.jobs;
+  document.getElementById('modal-houses').textContent = w.houses;
+  document.getElementById('modal-bio').textContent = w.bio;
+  document.getElementById('modal-skills').innerHTML = w.skills.map(s=>`<span class="skill-tag">${s}</span>`).join('');
+  document.getElementById('modal-reviews').innerHTML = w.reviews.map(r=>`
+    <div class="review-item">
+      <div class="review-author">${r.a} ${starsHTML(5)}</div>
+      <div class="review-text">${r.t}</div>
+    </div>
+  `).join('');
+  document.getElementById('modal-overlay').classList.add('open');
+}
+function closeModal(e) { if(e.target === document.getElementById('modal-overlay')) closeModalDirect(); }
+function closeModalDirect() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+function openDrawer() {
+  document.getElementById('side-drawer').classList.add('open');
+  document.getElementById('drawer-overlay').classList.add('open');
+}
+function closeDrawer() {
+  document.getElementById('side-drawer').classList.remove('open');
+  document.getElementById('drawer-overlay').classList.remove('open');
+}
+
+let isWorkerMode = false;
+function toggleRole() {
+  isWorkerMode = !isWorkerMode;
+  const track = document.getElementById('role-toggle');
+  const uLabel = document.getElementById('user-label');
+  const wLabel = document.getElementById('worker-label');
+  const earningsBar = document.getElementById('earnings-bar');
+  const workerJobs = document.getElementById('worker-jobs-section');
+  const userSection = document.getElementById('user-section');
+  const navActions = document.getElementById('nav-actions');
+
+  if (isWorkerMode) {
+    track.classList.add('worker-mode');
+    uLabel.classList.remove('active'); wLabel.classList.add('active');
+    earningsBar.classList.add('visible');
+    workerJobs.classList.add('visible');
+    userSection.style.display = 'none';
+    navActions.innerHTML = '<button class="bottom-btn btn-post" onclick="toast(\'Availability updated!\')">🟢 Set Available</button>';
+  } else {
+    track.classList.remove('worker-mode');
+    wLabel.classList.remove('active'); uLabel.classList.add('active');
+    earningsBar.classList.remove('visible');
+    workerJobs.classList.remove('visible');
+    userSection.style.display = '';
+    navActions.innerHTML = '<button class="bottom-btn btn-post" onclick="openPostJobModal()">+ Post a Job</button>';
+  }
+}
+
+let availOn = true;
+function toggleAvail() {
+  availOn = !availOn;
+  const btn = document.getElementById('avail-btn');
+  btn.textContent = availOn ? '🟢 Available' : '🔴 Offline';
+  btn.classList.toggle('on', availOn);
+  toast(availOn ? 'You are now Available' : 'You are now Offline');
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ---------- Email/password auth (wired to server.js via auth-social.js's API_BASE) ----------
+let isSignupMode = false;
+function toggleAuthMode() {
+  isSignupMode = !isSignupMode;
+  document.getElementById('signup-name').style.display = isSignupMode ? 'block' : 'none';
+  document.getElementById('auth-submit-btn').textContent = isSignupMode ? 'Sign Up for Kam' : 'Sign In to Kam';
+  document.getElementById('auth-toggle-line').innerHTML = isSignupMode
+    ? 'Already have an account? <a onclick="toggleAuthMode()">Sign in</a>'
+    : "Don't have an account? <a onclick=\"toggleAuthMode()\">Sign up</a>";
+  hideAuthError();
+}
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideAuthError() {
+  document.getElementById('auth-error').classList.remove('show');
+}
+async function submitAuthForm() {
+  hideAuthError();
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-pass').value;
+  const name = document.getElementById('signup-name').value.trim();
+
+  if (!email || !password) { showAuthError('Please enter email and password.'); return; }
+  if (isSignupMode && !name) { showAuthError('Please enter your name.'); return; }
+
+  const endpoint = isSignupMode ? '/api/signup' : '/api/login';
+  const body = isSignupMode ? { name, email, password } : { email, password };
+
+  try {
+    const res = await fetch(`${window.API_BASE || 'http://localhost:4000'}${endpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!data.success) { showAuthError(data.message || 'Something went wrong.'); return; }
+    handleAuthSuccess(data);
+  } catch (err) {
+    showAuthError('Could not reach the server. Is the API running on ' + (window.API_BASE || 'http://localhost:4000') + '?');
+  }
+}
+
+// Called by auth-social.js on Google/Facebook success, and by submitAuthForm() above.
+function handleAuthSuccess(data) {
+  if (!data.success) {
+    showAuthError(data.message || 'Sign-in failed.');
+    return;
+  }
+  localStorage.setItem('kam_token', data.token);
+  localStorage.setItem('kam_user', JSON.stringify(data.user));
+  showDashboard(data.user);
+}
+
+function showDashboard(user) {
+  document.getElementById('login-screen').classList.remove('active');
+  document.getElementById('dashboard-screen').classList.add('active');
+  if (user) {
+    document.getElementById('drawer-name').textContent = user.name || 'Kam User';
+    document.getElementById('drawer-email').textContent = user.email || '';
+  }
+  renderWorkers(WORKERS);
+}
+
+function doLogout() {
+  localStorage.removeItem('kam_token');
+  localStorage.removeItem('kam_user');
+  closeDrawer();
+  document.getElementById('dashboard-screen').classList.remove('active');
+  document.getElementById('login-screen').classList.add('active');
+}
+
+// ---------- Post a Job (wired to server.js POST /api/jobs) ----------
+function openPostJobModal() {
+  const token = localStorage.getItem('kam_token');
+  if (!token) {
+    toast('Please sign in first to post a job.');
+    return;
+  }
+  hidePostJobError();
+  document.getElementById('job-title').value = '';
+  document.getElementById('job-category').value = '';
+  document.getElementById('job-location').value = '';
+  document.getElementById('job-budget').value = '';
+  document.getElementById('job-description').value = '';
+  document.getElementById('post-job-overlay').classList.add('open');
+}
+function closePostJobModal(e) {
+  if (e.target === document.getElementById('post-job-overlay')) closePostJobDirect();
+}
+function closePostJobDirect() {
+  document.getElementById('post-job-overlay').classList.remove('open');
+}
+function showPostJobError(msg) {
+  const el = document.getElementById('post-job-error');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hidePostJobError() {
+  document.getElementById('post-job-error').classList.remove('show');
+}
+
+async function submitJobPost() {
+  hidePostJobError();
+  const token = localStorage.getItem('kam_token');
+  if (!token) {
+    showPostJobError('Please sign in first to post a job.');
+    return;
+  }
+
+  const title = document.getElementById('job-title').value.trim();
+  const category = document.getElementById('job-category').value;
+  const location = document.getElementById('job-location').value.trim();
+  const budget = document.getElementById('job-budget').value;
+  const description = document.getElementById('job-description').value.trim();
+
+  if (!title || !category) {
+    showPostJobError('Please enter a title and select a category.');
+    return;
+  }
+
+  const btn = document.getElementById('post-job-submit-btn');
+  btn.disabled = true;
+  btn.textContent = 'Posting…';
+
+  try {
+    const res = await fetch(`${window.API_BASE || 'http://localhost:4000'}/api/jobs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token,
+      },
+      body: JSON.stringify({
+        title,
+        category,
+        description: description || null,
+        location: location || null,
+        budget: budget ? Number(budget) : null,
+      }),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      showPostJobError(data.message || 'Something went wrong. Please try again.');
+      return;
+    }
+    closePostJobDirect();
+    toast('Job posted successfully!');
+  } catch (err) {
+    showPostJobError('Could not reach the server. Is the API running on ' + (window.API_BASE || 'http://localhost:4000') + '?');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Post Job';
+  }
+}
+
+renderWorkers(WORKERS);
+
+// Resume session if a token is already stored (e.g. page refresh)
+(function tryResumeSession() {
+  const token = localStorage.getItem('kam_token');
+  const userRaw = localStorage.getItem('kam_user');
+  if (token && userRaw) {
+    try { showDashboard(JSON.parse(userRaw)); } catch (e) { /* ignore malformed cache */ }
+  }
+})();
+</script>
+</body>
+</html>
